@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>TRADENT</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;700&family=Playfair+Display:ital,wght@0,600;1,600&display=swap');
+    
+    :root {
+        --bg: #080808; --panel: #0f0f0f; --border: #222222;
+        --gold: #d4af37; --gold-dim: rgba(212, 175, 55, 0.15);
+        --platinum: #e5e4e2; --text: #cccccc; --text-dim: #666666;
+        --danger: #e74c3c; --success: #2ecc71;
+        
+        --card-bg: var(--panel); --card-border: var(--border);
+        --header-color: var(--platinum); --anim-speed: 0.3s;
+    }
+
+    body.vip-mode {
+        --bg: #030303; --panel: #0a0a0a; --border: #2a2a2a;
+        --card-bg: linear-gradient(180deg, #111 0%, #050505 100%);
+        --card-border: #333; --header-color: var(--gold); --anim-speed: 0.6s;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent;}
+    body {
+        background: var(--bg); color: var(--text); font-family: 'JetBrains Mono', monospace;
+        min-height: 100vh; overflow-x: hidden; display: flex; justify-content: center; transition: background 0.5s ease;
+    }
+    
+    .bg-texture { position: fixed; inset: 0; z-index: -2; background: radial-gradient(circle at 50% 0%, #151515 0%, #080808 70%); transition: 0.5s;}
+    body.vip-mode .bg-texture { background: radial-gradient(circle at 50% 0%, #1a180f 0%, #030303 70%); }
+    .scanlines { position: fixed; inset: 0; z-index: 1000; pointer-events: none; opacity: 0.1; background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.6) 2px, rgba(0,0,0,0.6) 4px); }
+    .vignette { position: fixed; inset: 0; z-index: 999; pointer-events: none; box-shadow: inset 0 0 200px rgba(0,0,0,0.95); }
+
+    .container { max-width: 480px; width: 100%; padding: 20px; position: relative; z-index: 10; padding-bottom: 80px;}
+
+    .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 16px; margin-bottom: 24px; transition: border-color 0.5s;}
+    .header-title { font-family: 'Playfair Display', serif; font-size: 22px; color: var(--header-color); letter-spacing: 2px; transition: color 0.5s;}
+    
+    .controls { display: flex; gap: 10px; align-items: center;}
+    
+    .lang-switch { display: flex; background: #111; border: 1px solid var(--border); border-radius: 20px; padding: 2px; cursor: pointer;}
+    .lang-text { font-size: 10px; text-transform: uppercase; padding: 4px 8px; border-radius: 15px; transition: 0.3s; color: var(--text-dim);}
+    .lang-text.active { background: #333; color: #fff; font-weight: bold; }
+
+    .mode-switch { display: flex; align-items: center; background: #111; border: 1px solid var(--border); border-radius: 20px; padding: 4px; cursor: pointer; position: relative; overflow: hidden;}
+    .mode-text { font-size: 10px; text-transform: uppercase; padding: 4px 10px; border-radius: 15px; transition: 0.3s; color: var(--text-dim); z-index: 2; letter-spacing: 1px;}
+    .mode-text.active { color: #000; font-weight: bold; }
+    .mode-bg { position: absolute; top: 4px; left: 4px; width: calc(50% - 4px); height: calc(100% - 8px); background: var(--text-dim); border-radius: 15px; transition: 0.4s cubic-bezier(0.16, 1, 0.3, 1); z-index: 1;}
+    body.vip-mode .mode-bg { transform: translateX(100%); background: var(--gold); box-shadow: 0 0 15px var(--gold-dim);}
+
+    .step { display: none; animation: fadeIn var(--anim-speed) ease-out; }
+    .step.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+    .question { font-family: 'Playfair Display', serif; font-size: 18px; color: var(--header-color); margin-bottom: 24px; line-height: 1.4; transition: color 0.5s;}
+    
+    .btn-option {
+        display: flex; justify-content: space-between; align-items: center;
+        width: 100%; padding: 18px; background: var(--card-bg); border: 1px solid var(--card-border);
+        color: var(--text); font-size: 13px; cursor: pointer; margin-bottom: 12px; text-align: left; font-family: inherit; 
+        transition: all 0.3s; border-radius: 2px; position: relative; overflow: hidden;
+    }
+    .btn-option::before { content: ''; position: absolute; left: 0; top: 0; height: 100%; width: 2px; background: var(--gold); transform: scaleY(0); transition: transform 0.3s; }
+    .btn-option:hover, .btn-option:active { background: #151515; border-color: #333; transform: translateX(4px); }
+    .btn-option:hover::before { transform: scaleY(1); }
+    .coin-icon { color: var(--platinum); font-weight: bold; font-size: 15px; }
+    body.vip-mode .coin-icon { color: var(--gold); }
+    .coin-desc { font-size: 10px; color: var(--text-dim); }
+
+    .btn-back { display: inline-flex; align-items: center; margin-bottom: 20px; color: var(--text-dim); font-size: 11px; text-decoration: none; cursor: pointer; background: none; border: none; font-family: inherit; letter-spacing: 1px; text-transform: uppercase; transition: color 0.3s;}
+    .btn-back:hover { color: var(--gold); }
+
+    .file-card { 
+        border: 1px solid var(--card-border); background: var(--card-bg); padding: 24px; border-radius: 4px; 
+        position: relative; margin-bottom: 20px; transition: all 0.5s; overflow: hidden;
+    }
+    body.vip-mode .file-card { box-shadow: 0 15px 40px rgba(0,0,0,0.9), inset 0 0 30px rgba(212, 175, 55, 0.03); border-color: #3a3a3a; }
+    body.vip-mode .file-card::after { content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 1px; background: linear-gradient(90deg, transparent, var(--gold), transparent); opacity: 0.6; }
+    
+    .file-meta { display: flex; justify-content: space-between; font-size: 10px; color: var(--text-dim); margin-bottom: 24px; padding-bottom: 12px; border-bottom: 1px solid var(--border); letter-spacing: 1px; text-transform: uppercase;}
+    
+    .line { display: block; opacity: 0; animation: slideUpFade 0.5s ease-out forwards; }
+    @keyframes slideUpFade { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+    .loader { display: none; color: var(--gold); font-size: 11px; animation: pulse 1s infinite; letter-spacing: 2px; text-transform: uppercase;}
+    .loader.active { display: block; }
+
+    .free-alert { padding: 20px; border-radius: 2px; text-align: center; margin: 10px 0; border: 1px solid #333; background: #080808; }
+    .free-alert h3 { color: #fff; font-size: 16px; margin-bottom: 8px;}
+    .free-alert p { color: #888; font-size: 12px; line-height: 1.5;}
+    .free-metric { background: #080808; padding: 14px; border: 1px solid #1a1a1a; margin-bottom: 12px; font-size: 12px; display: flex; justify-content: space-between;}
+    .free-metric span:last-child { color: #888; }
+
+    .vip-hud { 
+        border: 1px solid var(--gold); background: rgba(212, 175, 55, 0.03); padding: 24px; 
+        border-radius: 4px; margin-bottom: 20px; position: relative; overflow: hidden;
+        box-shadow: inset 0 0 20px rgba(212,175,55,0.05);
+    }
+    .vip-hud::before { 
+        content: ''; position: absolute; top: 0; left: -100%; width: 50%; height: 100%; 
+        background: linear-gradient(90deg, transparent, rgba(212,175,55,0.15), transparent); animation: shine 4s infinite; 
+    }
+    @keyframes shine { 100% { left: 200%; } }
+    
+    .vip-signal { font-size: 36px; font-weight: 900; letter-spacing: 6px; text-align: center; margin-bottom: 24px; font-family: 'Playfair Display', serif;}
+    .sig-long { color: var(--success); text-shadow: 0 0 30px rgba(46, 204, 113, 0.5); }
+    .sig-short { color: var(--danger); text-shadow: 0 0 30px rgba(231, 76, 60, 0.5); }
+    .sig-wait { color: var(--gold); text-shadow: 0 0 30px rgba(212, 175, 55, 0.5); }
+
+    .vip-details-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .vip-data-box { background: #000; padding: 14px; border: 1px solid #222; border-left: 2px solid var(--gold); }
+    .vip-label { font-size: 9px; color: var(--text-dim); text-transform: uppercase; margin-bottom: 6px;}
+    .vip-val { font-size: 16px; color: #fff; font-weight: bold;}
+
+    .vip-analysis { margin-top: 24px; }
+    .vip-block { background: #080808; padding: 18px; border: 1px solid #1a1a1a; margin-bottom: 16px; font-size: 13px; color: #bbb; line-height: 1.6;}
+    .vip-block-title { color: var(--gold); font-weight: bold; margin-bottom: 10px; font-size: 11px; text-transform: uppercase; letter-spacing: 1px;}
+    
+    .vip-levels { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px;}
+    .vip-level { background: #000; border: 1px solid #222; padding: 14px; text-align: center;}
+    .vip-level .lbl { font-size: 9px; color: #666; text-transform: uppercase; letter-spacing: 1px;}
+    .vip-level .val { font-size: 15px; color: #fff; font-weight: bold; margin-top: 6px;}
+    
+    .vip-plan { border: 1px solid var(--gold); padding: 20px; margin-top: 20px; background: rgba(212,175,55,0.05);}
+    .vip-plan-title { color: var(--gold); font-weight: bold; margin-bottom: 12px; font-size: 12px; text-transform: uppercase; letter-spacing: 1px;}
+    .vip-plan-step { font-size: 13px; margin-bottom: 10px; display: flex; line-height: 1.4;}
+    .vip-num { color: var(--gold); margin-right: 10px; font-weight: bold;}
+
+    .advice-box { background: rgba(255,255,255,0.02); border: 1px solid #333; padding: 15px; margin-top: 15px; font-size: 12px; border-radius: 4px;}
+    .advice-title { color: var(--platinum); font-weight: bold; margin-bottom: 6px; font-size: 11px; text-transform: uppercase;}
+</style>
+</head>
+<body>
+<div class="bg-texture"></div>
+<div class="scanlines"></div>
+<div class="vignette"></div>
+
+<div class="container">
+    <div class="header">
+        <div class="header-title">TRADENT</div>
+        
+        <div class="controls">
+            <div class="lang-switch" onclick="toggleLang(event)">
+                <div class="lang-text active" id="lang-ru">RU</div>
+                <div class="lang-text" id="lang-en">EN</div>
+            </div>
+            
+            <div class="mode-switch" onclick="toggleMode(event)">
+                <div class="mode-bg"></div>
+                <div class="mode-text active" id="mode-free">FREE</div>
+                <div class="mode-text" id="mode-vip">VIP</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="step1" class="step active">
+        <div class="question" id="q1">Выберите торговую пару:</div>
+        <div id="coins-container"></div>
+    </div>
+
+    <div id="step2" class="step">
+        <button class="btn-back" onclick="showStep(1)" id="back1">← Назад</button>
+        <div class="question" id="q2">Выберите таймфрейм:</div>
+        <div id="tf-container"></div>
+    </div>
+
+    <div id="step3" class="step">
+        <button class="btn-back" onclick="showStep(1)" id="back2">← Новый анализ</button>
+        <div class="file-card" id="result-card">
+            <div class="file-meta">
+                <span id="res-pair">LIVE</span>
+                <span style="color:var(--gold)" id="res-source">BINANCE</span>
+            </div>
+            <div class="loader" id="loader" data-ru="[ АНАЛИЗ РЫНКА... ]" data-en="[ MARKET ANALYSIS... ]">[ АНАЛИЗ РЫНКА... ]</div>
+            <div class="file-text" id="res-text"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let currentPair = '';
+    let isVip = false;
+    let currentLang = 'ru';
+
+    const allCoins = [
+        { id: 'BTCUSDT', name: 'Bitcoin' }, { id: 'ETHUSDT', name: 'Ethereum' }, { id: 'SOLUSDT', name: 'Solana' },
+        { id: 'BNBUSDT', name: 'Binance Coin' }, { id: 'XRPUSDT', name: 'Ripple' }, { id: 'ADAUSDT', name: 'Cardano' },
+        { id: 'DOGEUSDT', name: 'Dogecoin' }, { id: 'TONUSDT', name: 'Toncoin' }
+    ];
+
+    const i18n = {
+        ru: {
+            q1: "Выберите торговую пару:", q2: "Выберите таймфрейм:",
+            back1: "← Назад", back2: "← Новый анализ",
+            free_lock: "Доступ к другим ТФ закрыт", free_lock_desc: "В бесплатной версии доступен только 5-минутный график. Для доступа к остальным активируйте VIP.",
+            free_analysis: "Анализ ограничен", free_analysis_desc: "В бесплатной версии доступна только общая статистика. Направление, паттерны и точки входа скрыты.",
+            price: "Текущая цена", volatility: "Волатильность", activity: "Активность рынка",
+            high: "Высокая", low: "Низкая", normal: "Средняя",
+            unlock_vip: "Узнать точный вход", unlock_vip_desc: "Рынок движется. Чтобы увидеть направление (LONG/SHORT), точные паттерны, уровни стоп-лосса и план управления сделкой, активируйте VIP.",
+            prob: "Вероятность", duration: "Время сделки", time_to_enter: "Вход через", bids: "Стакан (Биды)", asks: "Стакан (Аски)",
+            logic: "Паттерн и логика", advice: "Совет", entry: "Точка входа", sl: "Стоп-Лосс", tp1: "Тейк 1", tp2: "Тейк 2",
+            plan: "План управления", step1: "Закрой 50% на Тейк 1", step2: "Переведи стоп в безубыток", step3: "Выход при объеме х2",
+            wait: "ЖДАТЬ", long: "ЛОНГ", short: "ШОРТ", err: "ОШИБКА API. Binance временно недоступен."
+        },
+        en: {
+            q1: "Select trading pair:", q2: "Select timeframe:",
+            back1: "← Back", back2: "← New Analysis",
+            free_lock: "Timeframes Locked", free_lock_desc: "Free version only supports 5m scalping. Upgrade to VIP for higher timeframes.",
+            free_analysis: "Analysis Locked", free_analysis_desc: "Free version provides basic statistics only. Signals, patterns, and entries are hidden.",
+            price: "Current Price", volatility: "Volatility", activity: "Market Activity",
+            high: "High", low: "Low", normal: "Normal",
+            unlock_vip: "Unlock VIP Access", unlock_vip_desc: "The market is moving. Activate VIP to see exact signals, patterns, stop-loss levels, and full trade plans.",
+            prob: "Probability", duration: "Trade Duration", time_to_enter: "Enter in", bids: "Order Book (Bids)", asks: "Order Book (Asks)",
+            logic: "Logic & Pattern", advice: "Advice", entry: "Entry Point", sl: "Stop Loss", tp1: "Take Profit 1", tp2: "Take Profit 2",
+            plan: "Trade Management", step1: "Close 50% at TP1", step2: "Move SL to breakeven", step3: "Exit on 2x volume against",
+            wait: "WAIT", long: "LONG", short: "SHORT", err: "API ERROR. Binance is currently unavailable."
+        }
+    };
+
+    function t(key) { return i18n[currentLang][key] || key; }
+
+    function toggleLang(e) {
+        if(e) e.stopPropagation();
+        currentLang = currentLang === 'ru' ? 'en' : 'ru';
+        document.getElementById('lang-ru').classList.toggle('active', currentLang === 'ru');
+        document.getElementById('lang-en').classList.toggle('active', currentLang === 'en');
+        
+        document.getElementById('q1').innerText = t('q1');
+        document.getElementById('q2').innerText = t('q2');
+        document.getElementById('back1').innerText = t('back1');
+        document.getElementById('back2').innerText = t('back2');
+        
+        const loader = document.getElementById('loader');
+        loader.innerText = loader.getAttribute('data-' + currentLang);
+
+        if (document.getElementById('step1').classList.contains('active')) {
+            renderCoins();
+        } else if (document.getElementById('step2').classList.contains('active')) {
+            showTimeframes(currentPair);
+        } else if (document.getElementById('step3').classList.contains('active') && currentPair) {
+            const currentTf = document.getElementById('res-pair').innerText.split('//')[1].trim().toLowerCase();
+            analyzeMarket(currentTf);
+        }
+    }
+
+    function toggleMode(e) {
+        if(e) e.stopPropagation();
+        isVip = !isVip;
+        document.body.classList.toggle('vip-mode', isVip);
+        document.getElementById('mode-free').classList.toggle('active', !isVip);
+        document.getElementById('mode-vip').classList.toggle('active', isVip);
+        
+        if (document.getElementById('step1').classList.contains('active')) {
+            renderCoins();
+        } else if(document.getElementById('step3').classList.contains('active') && currentPair) {
+            const currentTf = document.getElementById('res-pair').innerText.split('//')[1].trim().toLowerCase();
+            analyzeMarket(currentTf);
+        }
+    }
+
+    function showStep(step) {
+        document.querySelectorAll('.step').forEach(s => s.classList.remove('active'));
+        document.getElementById('step' + step).classList.add('active');
+    }
+
+    function renderCoins() {
+        const container = document.getElementById('coins-container');
+        container.innerHTML = '';
+        const coinsToShow = isVip ? allCoins : allCoins.slice(0, 3);
+        
+        coinsToShow.forEach(coin => {
+            const btn = document.createElement('button');
+            btn.className = 'btn-option';
+            btn.innerHTML = `<div><span class="coin-icon">${coin.id.replace('USDT','')}</span> / USDT</div><div class="coin-desc">${coin.name}</div>`;
+            btn.onclick = () => showTimeframes(coin.id);
+            container.appendChild(btn);
+        });
+    }
+
+    function showTimeframes(pair) {
+        currentPair = pair;
+        const container = document.getElementById('tf-container');
+        container.innerHTML = '';
+        document.getElementById('q2').innerText = t('q2');
+        
+        const tfs = isVip 
+            ? [
+                { id: '5m', name: currentLang === 'ru' ? '5 Минут (Скальпинг)' : '5 Minutes (Scalping)' },
+                { id: '15m', name: currentLang === 'ru' ? '15 Минут (Интрадей)' : '15 Minutes (Intraday)' },
+                { id: '1h', name: currentLang === 'ru' ? '1 Час (Свинг)' : '1 Hour (Swing)' },
+                { id: '4h', name: currentLang === 'ru' ? '4 Часа (Среднесрок)' : '4 Hours (Mid-term)' },
+                { id: '1d', name: currentLang === 'ru' ? '1 День (Долгосрок)' : '1 Day (Long-term)' }
+              ]
+            : [
+                { id: '5m', name: currentLang === 'ru' ? '5 Минут (Только в FREE)' : '5 Minutes (Free Version)' }
+              ];
+        
+        tfs.forEach(tf => {
+            const btn = document.createElement('button');
+            btn.className = 'btn-option';
+            btn.innerHTML = `<span>${tf.name}</span> <span style="color:#444;">→</span>`;
+            btn.onclick = () => analyzeMarket(tf.id);
+            container.appendChild(btn);
+        });
+        
+        if(!isVip) {
+            const lock = document.createElement('div');
+            lock.className = 'free-alert';
+            lock.innerHTML = `
+                <h3>${t('free_lock')}</h3>
+                <p>${t('free_lock_desc')}</p>
+            `;
+            container.appendChild(lock);
+        }
+        
+        showStep(2);
+    }
+
+    function detectPattern(k, i) {
+        const cur = k[i], prev = k[i-1], prev2 = k[i-2];
+        const o = parseFloat(cur[1]), c = parseFloat(cur[4]);
+        const h = parseFloat(cur[3]), l = parseFloat(cur[2]);
+        const po = parseFloat(prev[1]), pc = parseFloat(prev[4]);
+        const ph = parseFloat(prev[3]), pl = parseFloat(prev[2]);
+        const body = Math.abs(c - o), range = h - l;
+        const upperWick = h - Math.max(o, c), lowerWick = Math.min(o, c) - l;
+        
+        if (body <= range * 0.1) return { name: "Doji", bias: 0 };
+        if (lowerWick > body * 2 && upperWick < body * 0.5) return { name: c > o ? "Hammer" : "Hanging Man", bias: c > o ? 1 : -1 };
+        if (upperWick > body * 2 && lowerWick < body * 0.5) return { name: c < o ? "Shooting Star" : "Inverted Hammer", bias: c < o ? -1 : 1 };
+        if (c > o && pc < po && c > po && o < pc) return { name: "Bullish Engulfing", bias: 1.5 };
+        if (c < o && pc > po && c < po && o > pc) return { name: "Bearish Engulfing", bias: -1.5 };
+        if (c > o && pc > po && parseFloat(prev2[4]) > parseFloat(prev2[1])) return { name: "Three White Soldiers", bias: 1.5 };
+        if (c < o && pc < po && parseFloat(prev2[4]) < parseFloat(prev2[1])) return { name: "Three Black Crows", bias: -1.5 };
+        if (c > o) return { name: "Bullish Trend", bias: 0.5 };
+        return { name: "Bearish Trend", bias: -0.5 };
+    }
+
+    async function analyzeMarket(interval) {
+        showStep(3);
+        const loader = document.getElementById('loader');
+        const resText = document.getElementById('res-text');
+        const resPair = document.getElementById('res-pair');
+        
+        loader.classList.add('active');
+        resText.innerHTML = '';
+        resPair.innerText = `${currentPair} // ${interval.toUpperCase()}`;
+
+        try {
+            const klinesRes = await fetch(`https://api.binance.com/api/v3/klines?symbol=${currentPair}&interval=${interval}&limit=50`);
+            const klines = await klinesRes.json();
+            const depthRes = await fetch(`https://api.binance.com/api/v3/depth?symbol=${currentPair}&limit=50`);
+            const depth = await depthRes.json();
+            const priceRes = await fetch(`https://api.binance.com/api/v3/ticker/price?symbol=${currentPair}`);
+            const priceData = await priceRes.json();
+            
+            loader.classList.remove('active');
+
+            let bidVol = 0, askVol = 0;
+            depth.bids.forEach(b => bidVol += parseFloat(b[1]));
+            depth.asks.forEach(a => askVol += parseFloat(a[1]));
+            const bidPercent = Math.round((bidVol / (bidVol + askVol)) * 100);
+            const askPercent = 100 - bidPercent;
+
+            let bullishVol = 0, bearishVol = 0;
+            for (let i = 1; i <= 20; i++) {
+                const c = klines[klines.length - i];
+                const o = parseFloat(c[1]), cl = parseFloat(c[4]), v = parseFloat(c[5]);
+                if (cl > o) bullishVol += v; else bearishVol += v;
+            }
+            const trendBullish = (bullishVol / (bullishVol + bearishVol)) * 100;
+            const pattern = detectPattern(klines, klines.length - 2);
+            const currentPrice = parseFloat(priceData.price);
+
+            let signal = 'WAIT', sigClass = 'sig-wait', prob = 50;
+            let logic = "";
+            let adviceText = "";
+            let timeToEnter = "";
+
+            if (trendBullish > 50 && pattern.bias > 0) {
+                signal = currentLang === 'ru' ? 'ЛОНГ' : 'LONG'; sigClass = 'sig-long'; prob = Math.min(95, 60 + (trendBullish - 50) + (pattern.bias * 10));
+                logic = currentLang === 'ru' 
+                    ? `Бычий тренд (${trendBullish.toFixed(0)}% объема) + паттерн "${pattern.name}".`
+                    : `Bullish trend (${trendBullish.toFixed(0)}% volume) + ${pattern.name} pattern.`;
+                adviceText = currentLang === 'ru' ? "Рынок активен, паттерн подтвержден. Можно входить." : "Market active, pattern confirmed. You can enter.";
+            } else if (trendBullish < 50 && pattern.bias < 0) {
+                signal = currentLang === 'ru' ? 'ШОРТ' : 'SHORT'; sigClass = 'sig-short'; prob = Math.min(95, 60 + (50 - trendBullish) + (Math.abs(pattern.bias) * 10));
+                logic = currentLang === 'ru' 
+                    ? `Медвежий тренд (${(100 - trendBullish).toFixed(0)}% объема) + паттерн "${pattern.name}".`
+                    : `Bearish trend (${(100 - trendBullish).toFixed(0)}% volume) + ${pattern.name} pattern.`;
+                adviceText = currentLang === 'ru' ? "Медвежий тренд, можно входить в шорт." : "Bearish trend, you can enter short.";
+            } else {
+                signal = currentLang === 'ru' ? 'ЖДАТЬ' : 'WAIT'; sigClass = 'sig-wait'; prob = 50;
+                logic = currentLang === 'ru' 
+                    ? `Рынок в консолидации. Паттерн "${pattern.name}" не подтвержден объемами.`
+                    : `Market consolidation. ${pattern.name} pattern is not confirmed by volume.`;
+                
+                timeToEnter = currentLang === 'ru' ? "15-30 минут" : "15-30 minutes";
+                if (bidPercent > 55) {
+                    adviceText = currentLang === 'ru' 
+                        ? `Рынок не активен. При скачке вверх ставьте на Лонг, но будьте готовы выйти при объеме.`
+                        : `Market is flat. If it pumps, go LONG, but be ready to exit on volume.`;
+                } else if (askPercent > 55) {
+                    adviceText = currentLang === 'ru' 
+                        ? `Рынок не активен. При скачке вниз ставьте на Шорт, но следите за объемом.`
+                        : `Market is flat. If it dumps, go SHORT, but watch the volume.`;
+                } else {
+                    adviceText = currentLang === 'ru' ? "Рынок стоит. Ждите появления объема." : "Market is flat. Wait for volume.";
+                }
+            }
+
+            const sl = (signal.includes('LONG') || signal.includes('ЛОНГ')) ? currentPrice * 0.995 : currentPrice * 1.005;
+            const tp1 = (signal.includes('LONG') || signal.includes('ЛОНГ')) ? currentPrice * 1.01 : currentPrice * 0.99;
+            const tp2 = (signal.includes('LONG') || signal.includes('ЛОНГ')) ? currentPrice * 1.02 : currentPrice * 0.98;
+
+            let timeEst = currentLang === 'ru' ? "1-2 часа" : "1-2 hours";
+            if(interval === '5m') timeEst = currentLang === 'ru' ? "15-30 мин" : "15-30 min";
+            if(interval === '15m') timeEst = currentLang === 'ru' ? "1-2 часа" : "1-2 hours";
+            if(interval === '1h') timeEst = currentLang === 'ru' ? "4-8 часов" : "4-8 hours";
+            if(interval === '4h') timeEst = currentLang === 'ru' ? "1-2 дня" : "1-2 days";
+            if(interval === '1d') timeEst = currentLang === 'ru' ? "3-7 дней" : "3-7 days";
+
+            // --- РЕНДЕР ---
+            if (!isVip) {
+                resText.innerHTML = `
+                    <div class="free-alert line">
+                        <h3>${t('free_analysis')}</h3>
+                        <p>${t('free_analysis_desc')}</p>
+                    </div>
+                    
+                    <div class="free-metric line" style="animation-delay:0.2s">
+                        <span>${t('price')}</span> <span>$${currentPrice.toFixed(2)}</span>
+                    </div>
+                    <div class="free-metric line" style="animation-delay:0.3s">
+                        <span>${t('volatility')}</span> <span>${(pattern.name.includes('Doji') ? t('low') : t('high'))}</span>
+                    </div>
+                    <div class="free-metric line" style="animation-delay:0.4s">
+                        <span>${t('activity')}</span> <span>${trendBullish > 60 || trendBullish < 40 ? t('high') : t('normal')}</span>
+                    </div>
+                    
+                    <div class="free-alert line" style="animation-delay:0.6s; border-color: var(--gold); background: rgba(212,175,55,0.05);">
+                        <h3 style="color:var(--gold)">${t('unlock_vip')}</h3>
+                        <p style="color:#aaa">${t('unlock_vip_desc')}</p>
+                    </div>
+                `;
+            } else {
+                const timeLabel = signal === 'ЖДАТЬ' || signal === 'WAIT' ? t('time_to_enter') : t('duration');
+                const timeValue = signal === 'ЖДАТЬ' || signal === 'WAIT' ? timeToEnter : timeEst;
+
+                const levelsBlock = (signal !== 'ЖДАТЬ' && signal !== 'WAIT') ? `
+                    <div class="vip-levels">
+                        <div class="vip-level">
+                            <div class="lbl">${t('entry')}</div>
+                            <div class="val">$${currentPrice.toFixed(2)}</div>
+                        </div>
+                        <div class="vip-level">
+                            <div class="lbl">${t('sl')}</div>
+                            <div class="val" style="color:var(--danger)">$${sl.toFixed(2)}</div>
+                        </div>
+                        <div class="vip-level">
+                            <div class="lbl">${t('tp1')}</div>
+                            <div class="val" style="color:var(--success)">$${tp1.toFixed(2)}</div>
+                        </div>
+                        <div class="vip-level">
+                            <div class="lbl">${t('tp2')}</div>
+                            <div class="val" style="color:var(--success)">$${tp2.toFixed(2)}</div>
+                        </div>
+                    </div>
+                ` : '';
+
+                const planBlock = (signal !== 'ЖДАТЬ' && signal !== 'WAIT') ? `
+                    <div class="vip-plan">
+                        <div class="vip-plan-title">${t('plan')}</div>
+                        <div class="vip-plan-step"><span class="vip-num">1.</span> ${t('step1')} ($${tp1.toFixed(2)}).</div>
+                        <div class="vip-plan-step"><span class="vip-num">2.</span> ${t('step2')} $${currentPrice.toFixed(2)}.</div>
+                        <div class="vip-plan-step"><span class="vip-num">3.</span> ${t('step3')}.</div>
+                    </div>
+                ` : '';
+
+                const adviceBlock = `
+                    <div class="advice-box line" style="animation-delay:0.4s">
+                        <div class="advice-title">${t('advice')}</div>
+                        ${adviceText}
+                    </div>
+                `;
+
+                resText.innerHTML = `
+                    <div class="vip-hud line">
+                        <div class="vip-signal ${sigClass}">${signal}</div>
+                        <div class="vip-details-grid">
+                            <div class="vip-data-box">
+                                <div class="vip-label">${t('prob')}</div>
+                                <div class="vip-val">${Math.round(prob)}%</div>
+                            </div>
+                            <div class="vip-data-box">
+                                <div class="vip-label">${timeLabel}</div>
+                                <div class="vip-val" style="font-size:13px;">${timeValue}</div>
+                            </div>
+                            <div class="vip-data-box">
+                                <div class="vip-label">${t('bids')}</div>
+                                <div class="vip-val" style="color:var(--success)">${bidPercent}%</div>
+                            </div>
+                            <div class="vip-data-box">
+                                <div class="vip-label">${t('asks')}</div>
+                                <div class="vip-val" style="color:var(--danger)">${askPercent}%</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="vip-analysis line" style="animation-delay:0.3s">
+                        <div class="vip-block">
+                            <div class="vip-block-title">${t('logic')}</div>
+                            ${logic}
+                        </div>
+                        
+                        ${adviceBlock}
+                        ${levelsBlock}
+                        ${planBlock}
+                    </div>
+                `;
+            }
+            
+        } catch (err) {
+            loader.classList.remove('active');
+            resText.innerHTML = `<span style="color:red">${t('err')}</span>`;
+        }
+    }
+
+    renderCoins();
+</script>
+</body>
+</html>
